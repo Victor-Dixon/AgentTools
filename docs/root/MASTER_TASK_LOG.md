@@ -419,3 +419,13 @@ AT-CONTROL-PLANE-RECOVERY-001: DEFERRED, implementation not started. Verified co
 
 - #49 merged `34d06306805f287e60aab4022cbd44e8f7ebe56b`; #52 merged `3412cbad4b86abc3e7c1d828e361b775e62aac8c`. Existing adapter CI artifact fixture run `45716832152` returned artifact `15070586520`, 175 bytes, unexpired at original verification. Source/local verification only; authenticated remote workspace activation remains held.
 - Canonical planning corrected after independent merge readback. No full legacy-suite acceptance, remote activation, new task or lease.
+
+## 2026-11-27 — Commander source engineering intake
+
+AT-COMMANDER-INSTALLER-001 is proposed for admission through this planning change under DreamVault #383. Local mock tests, installer source changes, commit and PR are in scope. VPS activation, migration and retirement require separate authority. The branch-policy question remains in MASTER_TASK_LIST.md. Installer implementation and worker pickup are pending.
+
+## 2026-12-02 — Vanguard Commander intake verification
+
+- AT-COMMANDER-INSTALLER-001: planning PR #61, engineering branch `fix/383-commander-installer` pinned `55aada89ec7b0170c9afcabb6f475c05a8c9ec29`. Operator CPC baseline in isolated git archive: `python3 -m pytest -q tests/test_vps_swarm_commander_deploy.py` — 8 passed in 0.14s, exit 0 (Python 3.12.3, pytest 7.4.4). [Receipt](https://github.com/Victor-Dixon/AgentTools/pull/61#issuecomment-7359312875). Baseline only; repair not implemented by this lane.
+- [Original paired collector/ranking/dispatcher/selection handoff](https://github.com/Victor-Dixon/DreamVault/issues/228#issuecomment-7223937067) reports baseline and partial inputs withheld assignment, paired inputs selected exact task, deployment denied. Original exact commands and raw outputs not recovered; do not treat as independently replayed. Swarm CI 46038798556 passed on prior planning head. DreamVault #384 paired promotion and authenticated pickup remain pending; prior peer preflight logs unavailable (404).
+- Next: existing promotion owner reconcile #384 and exact-head CI, recover original collector/dispatcher invocation or replay existing isolated acceptance, then verify authenticated pickup before assigned worker repairs installer and reruns targeted mocked tests. No task status change, production activation, migration or lease.
