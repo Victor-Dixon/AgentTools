@@ -49,8 +49,14 @@ class TestVpsDeployPackage:
     def test_systemd_bounded_recovery(self):
         from configparser import ConfigParser
 
+        unit = (DEPLOY / "systemd" / "swarm-commander.service").read_text(encoding="utf-8")
+        # systemd permits repeated Environment assignments; keep strict
+        # duplicate detection for the scalar recovery directives.
         policy = ConfigParser(interpolation=None)
-        policy.read(DEPLOY / "systemd" / "swarm-commander.service", encoding="utf-8")
+        policy.read_string("\n".join(
+            line for line in unit.splitlines()
+            if not line.strip().startswith("Environment=")
+        ))
         assert policy["Unit"]["StartLimitIntervalSec"] == "300"
         assert policy["Unit"]["StartLimitBurst"] == "3"
         assert policy["Service"]["Restart"] == "on-failure"
