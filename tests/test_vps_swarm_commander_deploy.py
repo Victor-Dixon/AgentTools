@@ -46,6 +46,22 @@ class TestVpsDeployPackage:
         assert "Restart=on-failure" in unit
         assert "pyautogui" not in unit.lower()
 
+    def test_systemd_bounded_recovery(self):
+        from configparser import ConfigParser
+
+        unit = (DEPLOY / "systemd" / "swarm-commander.service").read_text(encoding="utf-8")
+        # systemd permits repeated Environment assignments; keep strict
+        # duplicate detection for the scalar recovery directives.
+        policy = ConfigParser(interpolation=None)
+        policy.read_string("\n".join(
+            line for line in unit.splitlines()
+            if not line.strip().startswith("Environment=")
+        ))
+        assert policy["Unit"]["StartLimitIntervalSec"] == "300"
+        assert policy["Unit"]["StartLimitBurst"] == "3"
+        assert policy["Service"]["Restart"] == "on-failure"
+        assert policy["Service"]["RestartSec"] == "30s"
+
     def test_no_pyautogui_in_headless_requirements(self):
         req = (DEPLOY / "requirements-headless.txt").read_text(encoding="utf-8").lower()
         assert "pyautogui" not in req

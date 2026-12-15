@@ -2,6 +2,8 @@
 Description=Dream.OS Swarm Commander (Discord inbound bot)
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=3
 
 [Service]
 Type=simple
@@ -13,7 +15,7 @@ Environment=DREAMVAULT_ROOT=/opt/dreamos/DreamVault
 EnvironmentFile=-/opt/dreamos/secrets/swarm-commander.env
 ExecStart=/opt/dreamos/repos/agent-tools/.venv/bin/python -m agent_tools.discord_commander.bot_runner_service
 Restart=on-failure
-RestartSec=10
+RestartSec=30s
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=swarm-commander
