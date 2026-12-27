@@ -13,7 +13,7 @@ This file is an immediate-action mirror, not a backlog or historical log. Status
 2. **Verify reusable marketing/API/MCP promotion candidates.** Compare bridge requirements with AgentTools and `socialmediamanager`; classify each candidate and require provenance, auth/risk review, deduplication, a narrow verification, and a promotion manifest.
 3. **Confirm CPC/cliprun helpers still match current phone/desktop lanes.** Identify current owners and consumers before changing helpers; intent and runtime use are `Unknown` until evidenced.
 4. **Reconcile uncertain historical claims.** Work through the six `Needs verification` groups in the 2026-08-11 history reconstruction without converting commit subjects into deployment or test success.
-5. **Decide branch policy.** Document whether local branch `work` should receive a remote/upstream and how docs-only changes should be reviewed.
+5. AT-COMMANDER-INSTALLER-001 | P1 | READY | Repair Commander installer on an isolated branch with mocked system commands.
 
 ## Guardrails
 
@@ -65,3 +65,11 @@ This file is an immediate-action mirror, not a backlog or historical log. Status
 
 - Branch: `docs/agent2-release-readiness-20261125`. Corrected stale SWARM-003/004 release identity and mechanism against `pyproject.toml`, README and current CI/release runbook; required clean-wheel CI 45720063617 passed, advisory failed. No PyPI account action or upload performed.
 - Next: qualify existing SWARM-003/004 and M3 Family Focus Board through Agent4; first demonstrate secure local card/focus workflow with actual tests, not placeholder scripts. Keep remote activation and PyPI release gates intact.
+
+## Agent passdown — 2026-12-02 UTC (Vanguard)
+
+- Branch/PR: `reconcile/383-installer-admission` (#61); engineering target `fix/383-commander-installer` @ `55aada89ec7b0170c9afcabb6f475c05a8c9ec29`.
+- Completed: pinned baseline `python3 -m pytest -q tests/test_vps_swarm_commander_deploy.py` — 8 passed, exit 0. [CPC receipt](https://github.com/Victor-Dixon/AgentTools/pull/61#issuecomment-7359312875). See SSOT “2026-12-02 — Vanguard Commander intake verification”.
+- Collector/dispatcher: [reported paired admission](https://github.com/Victor-Dixon/DreamVault/issues/228#issuecomment-7223937067) selected exact task; baseline/partial inputs withheld assignment; deployment denied. Original commands/raw outputs unavailable; not independently replayed.
+- Blockers: paired DreamVault #384 promotion, peer preflight evidence and authenticated worker pickup pending; installer repair not complete. No lease or deployment authority.
+- Next agent ask: reconcile paired exact-head CI and recover/replay existing isolated collector/dispatcher acceptance; verify authenticated pickup, then assigned worker runs scoped installer repair and `python -m pytest -q tests/test_vps_swarm_commander_deploy.py` in a qualified environment. Preserve existing task status and protected activation gates.
