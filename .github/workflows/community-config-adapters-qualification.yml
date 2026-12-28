@@ -1,0 +1,42 @@
+name: Community config adapter characterization
+
+on:
+  push:
+    branches:
+      - tests/community-config-adapters-20261202
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  config-characterization:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install wheel in isolated environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip build
+          python -m build --wheel --outdir "$RUNNER_TEMP/dist"
+          python -m venv "$RUNNER_TEMP/config-qualify"
+          "$RUNNER_TEMP/config-qualify/bin/python" -m pip install "$RUNNER_TEMP"/dist/*.whl pytest
+      - name: Run positive and negative fixture characterization
+        shell: bash
+        run: |
+          set -o pipefail
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/config-qualify/bin/python" -m pytest -q "$GITHUB_WORKSPACE/tests/test_community_config_adapters_qualification.py" | tee "$RUNNER_TEMP/config-qualification.log"
+      - name: Upload bounded evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: community-config-characterization
+          path: ${{ runner.temp }}/config-qualification.log
+          if-no-files-found: warn
+          retention-days: 14
