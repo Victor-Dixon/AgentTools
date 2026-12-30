@@ -787,10 +787,11 @@ def read_messages(
     route_key: str = "smoke_test",
     limit: int = 10,
     live: bool = False,
+    before: str | None = None,
 ) -> dict[str, Any]:
     """Allowlisted channel message read (dry_run/live=false default)."""
     _, connector_read_messages, _, _ = _import_discord_architect_connector()
-    out = connector_read_messages(route_key=route_key, limit=limit, live=live)
+    out = connector_read_messages(route_key=route_key, limit=limit, live=live, before=before)
     out["reused"] = "agent_tools.discord_architect_connector.read_messages"
     return out
 
@@ -1029,11 +1030,12 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         "inputSchema": {"type": "object", "properties": {}},
     },
     "read_messages": {
-        "description": "Read messages from an allowlisted channel only (live=false dry-run default).",
+        "description": "Read an allowed channel. Pass next_before as before until empty. dream_devlog is read-only. Default dry run.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "route_key": {"type": "string", "default": "smoke_test"},
+                "before": {"type": "string", "pattern": "^[1-9][0-9]{0,19}$"},
                 "limit": {"type": "integer", "default": 10},
                 "live": {"type": "boolean", "default": False},
             },

@@ -21,6 +21,31 @@ from pathlib import Path
 from typing import Any
 
 UTC = timezone.utc
+DEVLOG_ROUTE = "dream_devlog"
+DEVLOG_THREAD = "1345517573126488084"
+
+
+def _devlog_enabled(cfg):
+    slots = cfg.get("connector_read_only_routes")
+    entry = slots.get(DEVLOG_ROUTE) if isinstance(slots, dict) else None
+    return isinstance(entry, dict) and entry.get("channel_id") == DEVLOG_THREAD
+
+
+def _snowflake(value):
+    return (isinstance(value, str) and 1 <= len(value) <= 20 and value.isascii()
+            and value.isdecimal() and value[0] != "0" and int(value) < 2**64)
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _fetch_messages(req):
+    with urllib.request.build_opener(_NoRedirect()).open(req, timeout=20) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
 DEFAULT_ALLOWLIST = ("smoke_test",)
 LIVE_SEND_ENV = "DISCORD_CONNECTOR_ALLOW_LIVE_SEND"
 
@@ -58,7 +83,7 @@ def load_router_config(path: Path | None = None) -> dict[str, Any]:
 def allowlist_route_keys(config: dict[str, Any] | None = None) -> list[str]:
     cfg = config or load_router_config()
     raw = cfg.get("connector_allowlist") or list(DEFAULT_ALLOWLIST)
-    return [str(x) for x in raw]
+    return [str(x) for x in raw if x != DEVLOG_ROUTE]
 
 
 def resolve_route(route_key: str, config: dict[str, Any] | None = None) -> dict[str, Any] | None:
@@ -122,6 +147,7 @@ def read_channels(*, include_non_allowlisted_metadata: bool = True) -> dict[str,
         "mode": "config_router",
         "config_path": str(_router_config_path()),
         "connector_allowlist": sorted(allow),
+        "read_only_routes": [DEVLOG_ROUTE] if _devlog_enabled(cfg) else [],
         "channel_count": len(channels),
         "channels": channels,
         "bot_token_configured": bool(os.environ.get("DISCORD_BOT_TOKEN")),
@@ -135,11 +161,15 @@ def read_messages(
     limit: int = 10,
     *,
     live: bool = False,
+    before: str | None = None,
 ) -> dict[str, Any]:
     """Read recent messages from an allowlisted channel only."""
     cfg = load_router_config()
     allow = allowlist_route_keys(cfg)
-    if route_key not in allow:
+    devlog = route_key == DEVLOG_ROUTE and _devlog_enabled(cfg)
+    if type(live) is not bool or (before is not None and not _snowflake(before)):
+        return {"ok": False, "status": "BLOCKED", "reason": "INVALID_READ_ARGUMENT"}
+    if route_key not in allow and not devlog:
         return {
             "ok": False,
             "namespace": "discord_architect_connector",
@@ -150,7 +180,9 @@ def read_messages(
             "connector_allowlist": allow,
         }
     route = resolve_route(route_key, cfg)
-    if not route or not route.get("channel_id"):
+    if devlog:
+        route = {"route_key": DEVLOG_ROUTE, "channel_id": DEVLOG_THREAD, "read_only": True}
+    if not route or not _snowflake(route.get("channel_id")):
         return {
             "ok": False,
             "namespace": "discord_architect_connector",
@@ -186,6 +218,8 @@ def read_messages(
         f"https://discord.com/api/v10/channels/{route['channel_id']}/messages"
         f"?limit={limit}"
     )
+    if before is not None:
+        url += "&before=" + before
     req = urllib.request.Request(
         url,
         headers={
@@ -195,8 +229,7 @@ def read_messages(
         method="GET",
     )
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:  # noqa: S310
-            raw = json.loads(resp.read().decode("utf-8"))
+        raw = _fetch_messages(req)
     except urllib.error.HTTPError as exc:
         return {
             "ok": False,
@@ -216,33 +249,36 @@ def read_messages(
             "route": route,
             "error": type(exc).__name__,
         }
+    if not isinstance(raw, list) or len(raw) > limit:
+        return {"ok": False, "reason": "INVALID_PAGE"}
     messages = []
-    if isinstance(raw, list):
-        for item in raw:
-            if not isinstance(item, dict):
-                continue
-            author = item.get("author") if isinstance(item.get("author"), dict) else {}
-            messages.append(
-                {
-                    "id": item.get("id"),
-                    "content_chars": len(str(item.get("content") or "")),
-                    "content_preview": str(item.get("content") or "")[:240],
-                    "author_id": author.get("id"),
-                    "author_username": author.get("username"),
-                    "timestamp": item.get("timestamp"),
-                }
-            )
-    return {
-        "ok": True,
-        "namespace": "discord_architect_connector",
-        "tool": "read_messages",
-        "dry_run": False,
-        "route": route,
-        "limit": limit,
-        "message_count": len(messages),
-        "messages": messages,
-        "generated_at": _now(),
-    }
+    cursor = before
+    for item in raw:
+        if (not isinstance(item, dict) or item.get("channel_id") != route["channel_id"]
+                or not _snowflake(item.get("id"))
+                or (cursor is not None and int(item["id"]) >= int(cursor))):
+            return {"ok": False, "reason": "INVALID_CHANNEL_OR_ORDER"}
+        cursor = item["id"]
+        body = str(item.get("content") or "")
+        entry = {"id": cursor, "timestamp": item.get("timestamp"),
+                 "content_chars": len(body), "content_preview": body[:240]}
+        if devlog:
+            # Do not retain author identities, attachment URLs or tokens.
+            entry["content"] = body
+            entry["edited_timestamp"] = item.get("edited_timestamp")
+            entry["attachments"] = len(item.get("attachments") or [])
+            entry["embeds"] = [{"title": e.get("title", ""), "description": e.get("description", ""),
+                                "fields": [{"name": f.get("name", ""), "value": f.get("value", "")}
+                                           for f in e.get("fields", []) if isinstance(f, dict)]}
+                               for e in item.get("embeds", []) if isinstance(e, dict)]
+        else:
+            author = item.get("author") or {}
+            entry.update(author_id=author.get("id"), author_username=author.get("username"))
+        messages.append(entry)
+    return {"ok": True, "namespace": "discord_architect_connector", "tool": "read_messages",
+            "dry_run": False, "route": route, "limit": limit, "message_count": len(messages),
+            "messages": messages, "next_before": cursor if messages else None,
+            "generated_at": _now()}
 
 
 def send_message_allowlisted(
