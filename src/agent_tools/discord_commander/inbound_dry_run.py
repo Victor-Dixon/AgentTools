@@ -6,7 +6,6 @@ Adapted from Agent_Cellphone_V2_Repository/scripts/health/discord_dry_run.py
 from __future__ import annotations
 
 import asyncio
-import os
 import sys
 from typing import Optional
 
@@ -67,14 +66,7 @@ async def _run_inbound_test(token: str) -> CommandResult:
 
 def inbound_dry_run(environ: Optional[dict[str, str]] = None) -> CommandResult:
     """Run inbound Discord connectivity dry-run."""
-    if not _discord_available():
-        return CommandResult(
-            success=False,
-            message="discord.py not installed (pip install discord.py)",
-            error_code="DISCORD_PY_MISSING",
-        )
-
-    config = DiscordEnvConfig.from_environ(environ or dict(os.environ))
+    config = DiscordEnvConfig.from_environ(environ)
     token = config.bot_token
     if not token:
         return CommandResult(
@@ -87,6 +79,13 @@ def inbound_dry_run(environ: Optional[dict[str, str]] = None) -> CommandResult:
             success=False,
             message="DISCORD_BOT_TOKEN appears invalid (too short)",
             error_code="TOKEN_INVALID",
+        )
+
+    if not _discord_available():
+        return CommandResult(
+            success=False,
+            message="discord.py not installed (pip install discord.py)",
+            error_code="DISCORD_PY_MISSING",
         )
 
     if sys.platform == "win32":

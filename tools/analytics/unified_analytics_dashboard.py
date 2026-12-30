@@ -502,10 +502,10 @@ class UnifiedAnalyticsDashboard:
         summary = dashboard["summary"]
         print("📊 SUMMARY")
         print(f"Total Websites: {summary['total_websites']}")
-        print(","
-        print(","
-        print(".1f")
-        print(".1f")
+        print(f"Page views: {summary['total_page_views']:,}")
+        print(f"Unique visitors: {summary['total_unique_visitors']:,}")
+        print(f"Average SEO score: {summary['average_seo_score']:.1f}")
+        print(f"Average performance: {summary['average_performance_score']:.1f}")
         print()
 
         # Website status

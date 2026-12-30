@@ -102,14 +102,14 @@ def mark_task_complete(task_description: str, section: str = "THIS WEEK") -> Dic
         # Escape regex characters in task description
         escaped_desc = re.escape(task_description)
         # Look for [ ] followed by description
-        task_pattern = rf"(- \[ \] .*?{escaped_desc}.*?\n)"
-        
-        if not re.search(task_pattern, tasks_text):
-             return {"success": False, "error": f"Task not found: {task_description}"}
-             
-        replacement = r"- [x] " + task_description + "\n"
-        new_tasks_text = re.sub(task_pattern, replacement, tasks_text)
-        
+        task_pattern = rf"^- \[ \] {escaped_desc}(?: \(from [^()\n]+\))?$"
+        new_tasks_text, changed = re.subn(
+            task_pattern, lambda m: m[0].replace("[ ]", "[x]", 1),
+            tasks_text, count=1, flags=re.MULTILINE,
+        )
+        if not changed:
+            return {"success": False, "error": f"Task not found: {task_description}"}
+
         new_content = content[:match.start()] + match.group(1) + new_tasks_text + match.group(3) + content[match.end():]
         
         new_content = re.sub(
@@ -175,7 +175,7 @@ def select_next_task(context: Optional[str] = None) -> Dict[str, Any]:
         if not result.get("success"):
             return result
             
-        raw_tasks = result.get("tasks", [])
+        raw_tasks = [t for t in result.get("tasks", []) if t.startswith("- [ ] ")]
         if not raw_tasks:
             return {"success": False, "error": "No tasks in INBOX"}
             
@@ -372,8 +372,12 @@ def main():
     )
 
     for line in sys.stdin:
+        request_id = None
         try:
             request = json.loads(line)
+            if not isinstance(request, dict):
+                raise ValueError("Expected a JSON object")
+            request_id = request.get("id")
             method = request.get("method")
             params = request.get("params", {})
 
@@ -398,13 +402,13 @@ def main():
 
                 print(json.dumps({
                     "jsonrpc": "2.0",
-                    "id": request.get("id"),
+                    "id": request_id,
                     "result": {"content": [{"type": "text", "text": json.dumps(result)}]}
                 }))
         except Exception as e:
             print(json.dumps({
                 "jsonrpc": "2.0",
-                "id": request.get("id"),
+                "id": request_id,
                 "error": {"code": -32603, "message": str(e)}
             }))
 

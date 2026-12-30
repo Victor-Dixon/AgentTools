@@ -186,11 +186,12 @@ class TestControlServer:
     @patch('sys.stdout')
     def test_main_initialization(self, mock_stdout):
         """Test main function initialization output."""
-        main()
+        with patch("sys.stdin", []):
+            main()
 
         # Check that stdout.write was called with initialization message
         mock_stdout.write.assert_called()
-        call_args = mock_stdout.write.call_args[0][0]
+        call_args = "".join(call.args[0] for call in mock_stdout.write.call_args_list).splitlines()[-1]
 
         # Parse the JSON output
         data = json.loads(call_args.strip())
@@ -221,7 +222,7 @@ class TestControlServer:
             main()
 
         # Verify the response
-        call_args = mock_stdout.write.call_args[0][0]
+        call_args = "".join(call.args[0] for call in mock_stdout.write.call_args_list).splitlines()[-1]
         response = json.loads(call_args.strip())
 
         assert response["jsonrpc"] == "2.0"
@@ -252,7 +253,7 @@ class TestControlServer:
             mock_assign.return_value = {"success": True, "agent_id": "Agent-1"}
             main()
 
-        call_args = mock_stdout.write.call_args[0][0]
+        call_args = "".join(call.args[0] for call in mock_stdout.write.call_args_list).splitlines()[-1]
         response = json.loads(call_args.strip())
 
         assert response["jsonrpc"] == "2.0"
@@ -279,7 +280,7 @@ class TestControlServer:
             mock_scout.return_value = {"success": True, "count": 5}
             main()
 
-        call_args = mock_stdout.write.call_args[0][0]
+        call_args = "".join(call.args[0] for call in mock_stdout.write.call_args_list).splitlines()[-1]
         response = json.loads(call_args.strip())
 
         assert response["jsonrpc"] == "2.0"
@@ -303,7 +304,7 @@ class TestControlServer:
         mock_stdin.__iter__ = Mock(return_value=iter([json.dumps(request)]))
         main()
 
-        call_args = mock_stdout.write.call_args[0][0]
+        call_args = "".join(call.args[0] for call in mock_stdout.write.call_args_list).splitlines()[-1]
         response = json.loads(call_args.strip())
 
         assert response["jsonrpc"] == "2.0"
@@ -322,7 +323,7 @@ class TestControlServer:
 
         main()
 
-        call_args = mock_stdout.write.call_args[0][0]
+        call_args = "".join(call.args[0] for call in mock_stdout.write.call_args_list).splitlines()[-1]
         response = json.loads(call_args.strip())
 
         assert response["jsonrpc"] == "2.0"
