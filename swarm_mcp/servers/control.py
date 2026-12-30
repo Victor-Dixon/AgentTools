@@ -141,8 +141,12 @@ def main():
     )
 
     for line in sys.stdin:
+        request_id = None
         try:
             request = json.loads(line)
+            if not isinstance(request, dict):
+                raise ValueError("Expected a JSON object")
+            request_id = request.get("id")
             method = request.get("method")
             params = request.get("params", {})
 
@@ -161,13 +165,13 @@ def main():
 
                 print(json.dumps({
                     "jsonrpc": "2.0",
-                    "id": request.get("id"),
+                    "id": request_id,
                     "result": {"content": [{"type": "text", "text": json.dumps(result)}]}
                 }))
         except Exception as e:
             print(json.dumps({
                 "jsonrpc": "2.0",
-                "id": request.get("id"),
+                "id": request_id,
                 "error": {"code": -32603, "message": str(e)}
             }))
 

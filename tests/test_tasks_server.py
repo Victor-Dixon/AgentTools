@@ -8,7 +8,7 @@ import json
 import pytest
 import sys
 from pathlib import Path
-from unittest.mock import Mock, patch, MagicMock, mock_open
+from unittest.mock import patch
 
 # Add the project root to the path
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -71,403 +71,111 @@ class TestTasksServer:
         assert result is False
         mock_path.write_text.assert_called_once_with("test content", encoding="utf-8")
 
-    @patch('swarm_mcp.servers.tasks.read_task_log')
-    def test_add_to_inbox_success(self, mock_read):
-        """Test successful addition to inbox."""
-        mock_read.return_value = """# MASTER TASK LOG
+    @pytest.fixture
+    def log(self, tmp_path, monkeypatch):
+        path = tmp_path / "MASTER_TASK_LOG.md"
+        monkeypatch.setattr("swarm_mcp.servers.tasks.TASK_LOG_PATH", path)
+        path.write_text(
+            "# Work\n## 📥 INBOX\n\n- [ ] minor [v=1]\n- [x] done [v=100]\n"
+            "- [ ] urgent [v=9]\n---\n## 🎯 THIS WEEK\n\n"
+            "- [ ] fix more\n- [ ] fix (from Agent-1)\n---\n"
+        )
+        return path
 
-## INBOX
-- [ ] Existing task
+    def test_add_to_inbox_success(self, log):
+        result = add_to_inbox("New task", "Agent-1")
+        assert result == {"success": True, "task": "New task", "location": "INBOX"}
+        assert get_tasks("INBOX")["tasks"][-1] == "- [ ] New task (from Agent-1)"
 
-## COMPLETED
-"""
-
-        result = add_to_inbox("New test task", "Agent-1")
-
-        assert result["success"] is True
-        assert "New test task" in result["message"]
-        assert result["agent_id"] == "Agent-1"
-
-    @patch('swarm_mcp.servers.tasks.read_task_log')
-    @patch('swarm_mcp.servers.tasks.write_task_log')
-    def test_add_to_inbox_no_inbox_section(self, mock_write, mock_read):
-        """Test adding to inbox when INBOX section doesn't exist."""
-        mock_read.return_value = "# MASTER TASK LOG\n\n## OTHER SECTION"
-        mock_write.return_value = True
-
+    def test_add_to_inbox_no_inbox_section(self, log):
+        log.write_text("untouched")
         result = add_to_inbox("New task")
+        assert not result["success"] and "INBOX section not found" in result["error"]
+        assert log.read_text() == "untouched"
 
-        assert result["success"] is True
-        # Verify write was called with content that includes INBOX section
-        call_args = mock_write.call_args[0][0]
-        assert "## INBOX" in call_args
-        assert "- [ ] New task" in call_args
+    def test_add_to_inbox_write_failure(self, log):
+        with patch("swarm_mcp.servers.tasks.write_task_log", return_value=False):
+            assert "Failed to write" in add_to_inbox("task")["error"]
 
-    @patch('swarm_mcp.servers.tasks.read_task_log')
-    def test_add_to_inbox_write_failure(self, mock_read):
-        """Test inbox addition when write fails."""
-        mock_read.return_value = "# MASTER TASK LOG\n\n## INBOX"
+    def test_get_tasks_success(self, log):
+        sections = get_tasks()["sections"]
+        assert set(sections) == {"INBOX", "THIS WEEK"}
+        assert len(sections["INBOX"]) == 3
 
-        with patch('swarm_mcp.servers.tasks.write_task_log', return_value=False):
-            result = add_to_inbox("Test task")
+    def test_get_tasks_specific_section(self, log):
+        assert get_tasks("THIS WEEK") == {
+            "section": "THIS WEEK", "success": True,
+            "tasks": ["- [ ] fix more", "- [ ] fix (from Agent-1)"],
+        }
 
-        assert result["success"] is False
-        assert "Failed to write" in result["error"]
+    def test_mark_task_complete_success(self, log):
+        assert mark_task_complete("fix")["success"]
+        assert get_tasks("THIS WEEK")["tasks"] == ["- [ ] fix more", "- [x] fix (from Agent-1)"]
+        assert not mark_task_complete("fix")["success"]
 
-    @patch('swarm_mcp.servers.tasks.read_task_log')
-    def test_get_tasks_success(self, mock_read):
-        """Test successful task retrieval."""
-        mock_read.return_value = """# MASTER TASK LOG
+    def test_mark_task_complete_task_not_found(self, log):
+        before = log.read_text()
+        assert "Task not found" in mark_task_complete("missing")["error"]
+        assert log.read_text() == before
 
-## 🎯 THIS WEEK
-- [ ] Task 1 description
-- [x] Completed task
-- [ ] Task 2 with agent Agent-1
-
-## 📥 INBOX
-- [ ] Inbox task 1
-"""
-
-        result = get_tasks()
-
-        assert result["success"] is True
-        assert "THIS WEEK" in result["sections"]
-        assert "INBOX" in result["sections"]
-        assert len(result["sections"]["THIS WEEK"]) == 3
-        assert len(result["sections"]["INBOX"]) == 1
-
-    @patch('swarm_mcp.servers.tasks.read_task_log')
-    def test_get_tasks_specific_section(self, mock_read):
-        """Test task retrieval for specific section."""
-        mock_read.return_value = """# MASTER TASK LOG
-
-## 🎯 THIS WEEK
-- [ ] Task 1 description
-"""
-
-        result = get_tasks("THIS WEEK")
-
-        assert result["success"] is True
-        assert "THIS WEEK" in result["sections"]
-        assert len(result["sections"]["THIS WEEK"]) == 1
-
-    @patch('swarm_mcp.servers.tasks.read_task_log')
-    @patch('swarm_mcp.servers.tasks.write_task_log')
-    def test_mark_task_complete_success(self, mock_write, mock_read):
-        """Test successful task completion marking."""
-        mock_read.return_value = """# MASTER TASK LOG
-
-## 🎯 THIS WEEK
-- [ ] Task 1 description
-- [ ] Task 2 description
-
----
-"""
-        mock_write.return_value = True
-
-        result = mark_task_complete("Task 1 description")
-
-        assert result["success"] is True
-        assert result["task"] == "Task 1 description"
-        assert result["section"] == "THIS WEEK"
-
-        # Verify the updated content
-        call_args = mock_write.call_args[0][0]
-        assert "- [x] Task 1 description" in call_args
-
-    @patch('swarm_mcp.servers.tasks.read_task_log')
-    def test_mark_task_complete_task_not_found(self, mock_read):
-        """Test task completion when task doesn't exist."""
-        mock_read.return_value = """# MASTER TASK LOG
-
-## 🎯 THIS WEEK
-- [ ] Existing task
----
-"""
-
-        result = mark_task_complete("Non-existent task")
-
-        assert result["success"] is False
-        assert "not found" in result["error"]
-
-    @patch('swarm_mcp.servers.tasks.HAS_STAGE_4', True)
-    @patch('swarm_mcp.servers.tasks.TaskScorer')
-    def test_select_next_task_success(self, mock_scorer_class):
-        """Test successful next task selection."""
-        mock_scorer = Mock()
-        mock_scorer_class.return_value = mock_scorer
-
-        mock_task = Mock()
-        mock_task.task_id = "task_1"
-        mock_task.description = "High priority task"
-        mock_task.score = 95
-
-        mock_scorer.select_next_task.return_value = mock_task
-
-        result = select_next_task("urgent")
-
-        assert result["success"] is True
-        assert result["task"]["task_id"] == "task_1"
-        assert result["task"]["description"] == "High priority task"
-        assert result["task"]["score"] == 95
-        mock_scorer.select_next_task.assert_called_once_with("urgent")
-
-    @patch('swarm_mcp.servers.tasks.HAS_STAGE_4', False)
-    def test_select_next_task_no_stage4(self):
-        """Test next task selection when Stage 4 is not available."""
+    def test_select_next_task_success(self, log):
         result = select_next_task()
+        assert result["success"] and result["task"] == "urgent [v=9]"
+        assert result["roi_score"] == 9
 
-        assert result["success"] is False
-        assert "Stage 4 capabilities not available" in result["error"]
+    @pytest.mark.parametrize("fn,args", [
+        (select_next_task, ()), (verify_task_completion, ("test", [])),
+        (recover_system, ("ImportError",)),
+    ])
+    def test_no_stage4(self, fn, args):
+        with patch("swarm_mcp.servers.tasks.HAS_STAGE_4", False):
+            assert fn(*args) == {"success": False, "error": "Stage 4 modules not available"}
 
-    @patch('swarm_mcp.servers.tasks.HAS_STAGE_4', True)
-    @patch('swarm_mcp.servers.tasks.VerificationHarness')
-    def test_verify_task_completion_success(self, mock_verification_class):
-        """Test successful task completion verification."""
-        mock_harness = Mock()
-        mock_verification_class.return_value = mock_harness
+    def test_verify_task_completion_success(self, log):
+        checks = [{"type": "file_exists", "target": str(log)}]
+        assert verify_task_completion("check", checks)["verified"]
+        log.unlink()
+        assert not verify_task_completion("check", checks)["verified"]
 
-        mock_result = Mock()
-        mock_result.passed = True
-        mock_result.details = "Task completed successfully"
+    def test_recover_system_success(self):
+        with patch("swarm_mcp.servers.tasks.RecoveryManager.execute_recovery") as execute:
+            plan = recover_system("ImportError")
+            assert plan["success"] and plan["analysis"]["component"] == "dependencies"
+            assert plan["proposed_strategy"]
+            execute.assert_not_called()
 
-        mock_harness.verify_completion.return_value = mock_result
+    def test_score_tasks_success(self):
+        from swarm_mcp.core.task_scoring import ScoredTask, TaskScorer
+        low = ScoredTask("1", "first", value=1)
+        high = ScoredTask("2", "second", value=9)
+        assert TaskScorer().score_tasks([low, high]) == [high, low]
 
-        result = verify_task_completion("Task completed", "manual", "high")
+    def test_completed_only_is_not_selectable(self, log):
+        log.write_text("## 📥 INBOX\n\n- [x] completed\n---")
+        assert not select_next_task()["success"]
 
-        assert result["success"] is True
-        assert result["verification"]["passed"] is True
-        assert "Task completed successfully" in result["verification"]["details"]
-
-    @patch('swarm_mcp.servers.tasks.HAS_STAGE_4', False)
-    def test_verify_task_completion_no_stage4(self):
-        """Test task verification when Stage 4 is not available."""
-        result = verify_task_completion("Test task", "manual")
-
-        assert result["success"] is False
-        assert "Stage 4 capabilities not available" in result["error"]
-
-    @patch('swarm_mcp.servers.tasks.HAS_STAGE_4', True)
-    @patch('swarm_mcp.servers.tasks.RecoveryManager')
-    def test_recover_system_success(self, mock_recovery_class):
-        """Test successful system recovery."""
-        mock_manager = Mock()
-        mock_recovery_class.return_value = mock_manager
-
-        mock_event = Mock()
-        mock_event.recovery_actions = ["Action 1", "Action 2"]
-        mock_event.status = "recovered"
-
-        mock_manager.recover_from_error.return_value = mock_event
-
-        result = recover_system("Database connection failed")
-
-        assert result["success"] is True
-        assert result["recovery"]["status"] == "recovered"
-        assert len(result["recovery"]["actions"]) == 2
-
-    @patch('swarm_mcp.servers.tasks.HAS_STAGE_4', True)
-    @patch('swarm_mcp.servers.tasks.TaskScorer')
-    def test_score_tasks_success(self, mock_scorer_class):
-        """Test successful task scoring."""
-        mock_scorer = Mock()
-        mock_scorer_class.return_value = mock_scorer
-
-        mock_task = Mock()
-        mock_task.task_id = "task_1"
-        mock_task.score = 85
-        mock_task.priority = "high"
-
-        mock_scorer.score_tasks.return_value = [mock_task]
-
-        with patch('swarm_mcp.servers.tasks.get_inbox_tasks') as mock_get_inbox:
-            mock_get_inbox.return_value = {
-                "success": True,
-                "tasks": [{"description": "Test task"}]
-            }
-
-            result = self._call_score_tasks()
-
-            assert result["success"] is True
-            assert len(result["scored_tasks"]) == 1
-            assert result["scored_tasks"][0]["task_id"] == "task_1"
-
-    @patch('swarm_mcp.servers.tasks.HAS_STAGE_4', False)
-    def test_score_tasks_no_stage4(self):
-        """Test task scoring when Stage 4 is not available."""
-        result = self._call_score_tasks()
-
-        assert result["success"] is False
-        assert "Stage 4 capabilities not available" in result["error"]
-
-    def _call_score_tasks(self):
-        """Helper to call score_tasks function."""
-        from swarm_mcp.servers.tasks import score_tasks
-        return score_tasks()
-
-    @patch('sys.stdout')
-    def test_main_initialization(self, mock_stdout):
-        """Test main function initialization output."""
-        from swarm_mcp.servers.tasks import main
-        main()
-
-        # Check that stdout.write was called with initialization message
-        mock_stdout.write.assert_called()
-        call_args = mock_stdout.write.call_args[0][0]
-
-        # Parse the JSON output
-        data = json.loads(call_args.strip())
-        assert data["jsonrpc"] == "2.0"
-        assert data["method"] == "initialize"
-        assert "result" in data
-        assert data["result"]["serverInfo"]["name"] == "swarm-tasks"
-
-    @patch('sys.stdin')
-    @patch('sys.stdout')
-    def test_main_tools_call_add_to_inbox(self, mock_stdout, mock_stdin):
-        """Test main function handling tools/call for add_to_inbox."""
-        request = {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {
-                "name": "add_to_inbox",
-                "arguments": {
-                    "task": "Test task",
-                    "agent_id": "Agent-1"
-                }
-            }
-        }
-
-        mock_stdin.__iter__ = Mock(return_value=iter([json.dumps(request)]))
-
-        with patch('swarm_mcp.servers.tasks.add_to_inbox') as mock_add:
-            mock_add.return_value = {"success": True, "message": "Task added"}
-            from swarm_mcp.servers.tasks import main
+    def test_main_initialization(self, capsys):
+        with patch("sys.stdin", []):
             main()
+        greeting = json.loads(capsys.readouterr().out)
+        assert greeting["method"] == "initialize"
+        assert greeting["result"]["serverInfo"]["name"] == "swarm-tasks"
 
-        call_args = mock_stdout.write.call_args[0][0]
-        response = json.loads(call_args.strip())
-
-        assert response["jsonrpc"] == "2.0"
-        assert response["id"] == 1
-        mock_add.assert_called_once_with(task="Test task", agent_id="Agent-1")
-
-    @patch('sys.stdin')
-    @patch('sys.stdout')
-    def test_main_tools_call_get_inbox_tasks(self, mock_stdout, mock_stdin):
-        """Test main function handling tools/call for get_inbox_tasks."""
-        request = {
-            "jsonrpc": "2.0",
-            "id": 2,
-            "method": "tools/call",
-            "params": {
-                "name": "get_inbox_tasks",
-                "arguments": {}
-            }
-        }
-
-        mock_stdin.__iter__ = Mock(return_value=iter([json.dumps(request)]))
-
-        with patch('swarm_mcp.servers.tasks.get_inbox_tasks') as mock_get:
-            mock_get.return_value = {"success": True, "tasks": []}
-            from swarm_mcp.servers.tasks import main
+    @pytest.mark.parametrize("tool,args,key,value", [
+        ("add_task_to_inbox", {"task": "publish"}, "task", "publish"),
+        ("get_tasks", {"section": "INBOX"}, "section", "INBOX"),
+        ("mark_task_complete", {"task_description": "fix"}, "task", "fix"),
+        ("select_next_task", {}, "task", "urgent [v=9]"),
+        ("unknown", {}, "error", "Unknown tool: unknown"),
+    ])
+    def test_main_tools_call(self, log, capsys, tool, args, key, value):
+        request = {"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+                   "params": {"name": tool, "arguments": args}}
+        with patch("sys.stdin", [json.dumps(request), "{"]):
             main()
-
-        call_args = mock_stdout.write.call_args[0][0]
-        response = json.loads(call_args.strip())
-
-        assert response["jsonrpc"] == "2.0"
-        assert response["id"] == 2
-        mock_get.assert_called_once()
-
-    @patch('sys.stdin')
-    @patch('sys.stdout')
-    def test_main_tools_call_update_task_status(self, mock_stdout, mock_stdin):
-        """Test main function handling tools/call for update_task_status."""
-        request = {
-            "jsonrpc": "2.0",
-            "id": 3,
-            "method": "tools/call",
-            "params": {
-                "name": "update_task_status",
-                "arguments": {
-                    "description": "Test task",
-                    "status": "completed"
-                }
-            }
-        }
-
-        mock_stdin.__iter__ = Mock(return_value=iter([json.dumps(request)]))
-
-        with patch('swarm_mcp.servers.tasks.update_task_status') as mock_update:
-            mock_update.return_value = {"success": True, "message": "Status updated"}
-            from swarm_mcp.servers.tasks import main
-            main()
-
-        call_args = mock_stdout.write.call_args[0][0]
-        response = json.loads(call_args.strip())
-
-        assert response["jsonrpc"] == "2.0"
-        assert response["id"] == 3
-        mock_update.assert_called_once_with(description="Test task", status="completed")
-
-    @patch('sys.stdin')
-    @patch('sys.stdout')
-    def test_main_tools_call_search_tasks(self, mock_stdout, mock_stdin):
-        """Test main function handling tools/call for search_tasks."""
-        request = {
-            "jsonrpc": "2.0",
-            "id": 4,
-            "method": "tools/call",
-            "params": {
-                "name": "search_tasks",
-                "arguments": {"query": "test"}
-            }
-        }
-
-        mock_stdin.__iter__ = Mock(return_value=iter([json.dumps(request)]))
-
-        with patch('swarm_mcp.servers.tasks.search_tasks') as mock_search:
-            mock_search.return_value = {"success": True, "matches": []}
-            from swarm_mcp.servers.tasks import main
-            main()
-
-        call_args = mock_stdout.write.call_args[0][0]
-        response = json.loads(call_args.strip())
-
-        assert response["jsonrpc"] == "2.0"
-        assert response["id"] == 4
-        mock_search.assert_called_once_with(query="test")
-
-    @patch('sys.stdin')
-    @patch('sys.stdout')
-    def test_main_tools_call_unknown_tool(self, mock_stdout, mock_stdin):
-        """Test main function handling unknown tool."""
-        request = {
-            "jsonrpc": "2.0",
-            "id": 5,
-            "method": "tools/call",
-            "params": {
-                "name": "unknown_tool",
-                "arguments": {}
-            }
-        }
-
-        mock_stdin.__iter__ = lambda: iter([json.dumps(request)])
-        from swarm_mcp.servers.tasks import main
-        main()
-
-        call_args = mock_stdout.write.call_args[0][0]
-        response = json.loads(call_args.strip())
-
-        assert response["jsonrpc"] == "2.0"
-        assert response["id"] == 5
-        assert "result" in response
-        result_content = json.loads(response["result"]["content"][0]["text"])
-        assert result_content["success"] is False
-        assert "Unknown tool" in result_content["error"]
-
-
-if __name__ == "__main__":
-    pytest.main([__file__])
+        init, reply, invalid = map(json.loads, capsys.readouterr().out.splitlines())
+        assert (tool in init["result"]["capabilities"]["tools"]) == (tool != "unknown")
+        assert reply["id"] == 7 and reply["jsonrpc"] == "2.0"
+        result = json.loads(reply["result"]["content"][0]["text"])
+        assert result[key] == value and result["success"] == (tool != "unknown")
+        assert invalid["id"] is None and "error" in invalid
