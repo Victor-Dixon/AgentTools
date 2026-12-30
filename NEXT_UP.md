@@ -1,11 +1,18 @@
 # NEXT UP — AgentTools
 
-**Updated:** 2026-09-20
+**Updated:** 2026-12-30
 **Primary SSOT:** `docs/root/MASTER_TASK_LOG.md`
 **Strategic inventory:** `MASTER_TASK_LIST.md`
 **Canonical domain model:** `docs/architecture/DOMAIN_MODEL.md`
 
 This file is an immediate-action mirror, not a backlog or historical log. Status and evidence belong in the SSOT first.
+
+## Agent passdown · 2026-12-30 UTC · AgentTools #67 · codex/nightfall-devlog-read-1345517573126488084
+
+- Completed for #67 — Discord Architect read-only Dream devlog export with exclusive pagination, boundary checks and private output. Repaired five legacy syntax failures, CLI and server contract tests, task selection and inbound validation.
+- Evidence at 25a0ae679a62ee373695b210ca711fbb9acc6e82 — `PYTHONPATH=src:/usr/lib/python3/dist-packages DREAMVAULT_ROOT="$PWD/../DreamVault" python -m pytest -q tests/test_discord_devlog_history.py tests/test_discord_architect_connector_001.py tests/test_tasks_server.py tests/test_control_server.py --disable-warnings` passed 72. Hosted `python -m pytest tests/ -v` passed 289 with 8 skipped in [audit 163487687650](https://github.com/Victor-Dixon/AgentTools/actions/runs/52815481064/job/163487687650). Synthetic export replay verified separately.
+- Blockers — no authenticated history reader exposed by the connected bridge. Local export returned BOT_TOKEN_MISSING. No live access or completeness claim. Keep sends off and keep tokens and exports out of Git.
+- Next agent ask — Verify both final PR heads including DreamVault #528 full CI, then use [the runbook](docs/runbooks/nightfall_devlog.md) on an authorized bot host to check the first and last readable messages and import privately into Nightfall. Record only counts and boundary verification.
 
 ## Immediate actions
 

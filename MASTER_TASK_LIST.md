@@ -1,12 +1,16 @@
 # MASTER TASK LIST — AgentTools strategic inventory
 
-**Last reconciled:** 2026-09-20
+**Last reconciled:** 2026-12-30
 **Purpose:** Backlog and strategic inventory — what work exists
 **Execution-status SSOT:** `docs/root/MASTER_TASK_LOG.md`
 **Immediate-action mirror:** `NEXT_UP.md`
 **Domain-model SSOT:** `docs/architecture/DOMAIN_MODEL.md`
 
 This file inventories work; it does not claim execution status. Record status and evidence in the execution SSOT first, then reflect no more than five immediate actions in `NEXT_UP.md`.
+
+## Discord Architect · #67
+
+Verify the read-only Dream devlog export against DreamVault #528 and Nightfall. Track live-read evidence separately from outbound posting and deployment.
 
 ## Toolbelt/runtime helpers
 
