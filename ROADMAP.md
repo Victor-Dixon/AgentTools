@@ -185,3 +185,13 @@ Remaining exit criteria:
 5. Replace API/web placeholder quality gates.
 6. Classify standalone MCP servers and legacy tools.
 7. Reconcile task-log mutation code with `docs/root/MASTER_TASK_LOG.md`.
+
+## Definition of pushed to production
+
+- **Release target:** Versioned installed toolbelt package.
+- **Acceptance:** Exact-head CI, approved trusted PyPI publish, pinned install and downstream tool receipt.
+- **Existing release route:** Existing package release workflow.
+- **Unresolved gate at 2026-12-31 audit:** Package identity and publication approval. This is a gap to verify, not a task assignment or grant.
+- **Evidence:** reviewed exact revision, required CI and approvals, immutable artifact or version, destination/audience, installed or published readback, real scoped consumer verification where applicable, and rollback or restore evidence. Record the receipt and next action on the existing [Dream.OS Command Desk](https://github.com/Victor-Dixon/DreamVault/issues/487). Source merge is not deployment; a readiness file or workflow is not runtime proof.
+- **Existing readiness contract:** [docs/root/PRODUCTION_READINESS.md](docs/root/PRODUCTION_READINESS.md). Its stricter holds and approval boundaries remain in force.
+- **Planning:** [docs/root/MASTER_TASK_LIST.md](docs/root/MASTER_TASK_LIST.md) and [NEXT_UP.md](NEXT_UP.md). Use the existing authoritative owner/lease; this section does not create a new queue.
